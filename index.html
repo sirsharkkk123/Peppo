@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>PEPPO</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: 'Orbitron', sans-serif;
+  background: radial-gradient(circle, #1a0000, #000);
+  color: white;
+  text-align: center;
+}
+
+h1 {
+  font-size: 70px;
+  color: red;
+  text-shadow: 0 0 20px red;
+}
+
+button {
+  padding: 12px 20px;
+  margin: 10px;
+  background: linear-gradient(45deg, red, darkred);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+button:hover { transform: scale(1.1); }
+
+input {
+  padding: 10px;
+  margin: 5px;
+  border-radius: 5px;
+  border: none;
+}
+
+.page { display: none; }
+.active { display: block; }
+
+.slot {
+  font-size: 70px;
+  margin: 30px;
+  letter-spacing: 20px;
+  transition: transform 0.3s;
+}
+
+.glow {
+  text-shadow: 0 0 20px yellow;
+}
+
+.bar {
+  width: 200px;
+  height: 20px;
+  background: #333;
+  margin: auto;
+  border-radius: 10px;
+}
+.fill {
+  height: 100%;
+  background: red;
+  border-radius: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<audio id="spinSound" src="https://www.soundjay.com/button/button-16.mp3"></audio>
+<audio id="winSound" src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3"></audio>
+
+<!-- LOGIN -->
+<div id="loginPage" class="page active">
+  <h1>PEPPO</h1>
+  <input id="username" placeholder="Username"><br>
+  <input id="password" type="password" placeholder="Password"><br>
+  <button onclick="register()">Registrati</button>
+  <button onclick="login()">Login</button>
+</div>
+
+<!-- HOME -->
+<div id="homePage" class="page">
+  <h1>PEPPO</h1>
+  <button onclick="go('machinePage')">Machine</button>
+  <button onclick="go('saldoPage')">Saldo</button>
+  <button onclick="go('classificaPage')">Classifica</button>
+</div>
+
+<!-- SLOT -->
+<div id="machinePage" class="page">
+  <h1>SLOT</h1>
+  <div class="slot" id="slot">❓ ❓ ❓</div>
+  <button onclick="spin()">SPIN</button><br>
+
+  <input id="code" placeholder="Codice bonus">
+  <button onclick="useCode()">Usa</button><br>
+
+  <button onclick="go('homePage')">Home</button>
+</div>
+
+<!-- SALDO -->
+<div id="saldoPage" class="page">
+  <h1>Profilo</h1>
+  <p id="saldo"></p>
+  <p id="level"></p>
+  <div class="bar"><div id="xpBar" class="fill"></div></div>
+  <button onclick="go('homePage')">Home</button>
+</div>
+
+<!-- CLASSIFICA -->
+<div id="classificaPage" class="page">
+  <h1>Classifica</h1>
+  <div id="leaderboard"></div>
+  <button onclick="go('homePage')">Home</button>
+</div>
+
+<script>
+let currentUser = null;
+let symbols = ["🍒","🍋","⭐","💎","7️⃣"];
+
+function go(page){
+  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+  document.getElementById(page).classList.add("active");
+  updateUI();
+}
+
+function getUsers(){
+  return JSON.parse(localStorage.getItem("peppo_users") || "{}");
+}
+
+function saveUsers(u){
+  localStorage.setItem("peppo_users", JSON.stringify(u));
+}
+
+function register(){
+  let u = username.value;
+  let p = password.value;
+  let users = getUsers();
+
+  if(users[u]) return alert("Utente già esistente");
+
+  users[u] = {
+    password: p,
+    credits: 1000,
+    level: 1,
+    xp: 0,
+    usedCode: false,
+    spins: 0,
+    wins: 0
+  };
+
+  saveUsers(users);
+  alert("Registrato!");
+}
+
+function login(){
+  let u = username.value;
+  let p = password.value;
+  let users = getUsers();
+
+  if(!users[u] || users[u].password !== p){
+    return alert("Login errato");
+  }
+
+  currentUser = u;
+  go("homePage");
+}
+
+function spin(){
+  let users = getUsers();
+  let user = users[currentUser];
+
+  if(user.credits < 10) return alert("Crediti insufficienti");
+
+  spinSound.play();
+
+  user.credits -= 10;
+  user.spins++;
+
+  let interval = setInterval(()=>{
+    slot.innerText = symbols.sort(()=>0.5-Math.random()).slice(0,3).join(" ");
+  }, 100);
+
+  setTimeout(()=>{
+    clearInterval(interval);
+
+    let r = [
+      symbols[Math.floor(Math.random()*symbols.length)],
+      symbols[Math.floor(Math.random()*symbols.length)],
+      symbols[Math.floor(Math.random()*symbols.length)]
+    ];
+
+    slot.innerText = r.join(" ");
+
+    let win = 0;
+
+    if(r[0]===r[1] && r[1]===r[2]){
+      win = 200;
+      if(Math.random() < 0.03){
+        win = 5000;
+        alert("💰 JACKPOT!!!");
+      }
+      winSound.play();
+      user.wins++;
+    }
+
+    user.credits += win;
+    user.xp += win > 0 ? 50 : 10;
+
+    if(user.xp >= 100){
+      user.level++;
+      user.xp = 0;
+      user.credits += 500;
+      alert("⬆ LEVEL UP!");
+    }
+
+    users[currentUser] = user;
+    saveUsers(users);
+    updateUI();
+
+  }, 1000);
+}
+
+function updateUI(){
+  if(!currentUser) return;
+
+  let user = getUsers()[currentUser];
+
+  saldo.innerText = "Crediti: " + user.credits;
+  level.innerText = `Livello: ${user.level} | XP: ${user.xp}/100`;
+
+  xpBar.style.width = user.xp + "%";
+
+  let users = getUsers();
+  let sorted = Object.entries(users).sort((a,b)=>b[1].credits-a[1].credits);
+
+  leaderboard.innerHTML = sorted.map((u,i)=>
+    `${i+1}. ${u[0]} - 💰 ${u[1].credits} (Lv.${u[1].level})`
+  ).join("<br>");
+}
+
+function useCode(){
+  let users = getUsers();
+  let user = users[currentUser];
+
+  if(code.value === "pippo13" && !user.usedCode){
+    user.credits += 1000000;
+    user.usedCode = true;
+    alert("🎁 BONUS ATTIVATO!");
+  } else {
+    alert("Codice non valido o già usato");
+  }
+
+  users[currentUser] = user;
+  saveUsers(users);
+  updateUI();
+}
+</script>
+
+</body>
+</html>
